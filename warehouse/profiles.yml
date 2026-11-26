@@ -1,0 +1,16 @@
+# dev  -> local DuckDB file (no cloud account needed)
+# prod -> BigQuery; credentials come from the environment, never from this file
+larkspur:
+  target: "{{ env_var('ADP_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('ADP_DUCKDB_PATH', 'larkspur.duckdb') }}"
+      threads: 4
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('ADP_GCP_PROJECT', 'unset') }}"
+      dataset: "{{ env_var('ADP_BQ_DATASET', 'larkspur') }}"
+      location: "{{ env_var('ADP_BQ_LOCATION', 'asia-south1') }}"
+      threads: 8

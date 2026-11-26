@@ -1,0 +1,31 @@
+version: 2
+models:
+  - name: stg_orders
+    description: Deduplicated orders.
+    columns:
+      - name: order_id
+        tests: [unique, not_null]
+      - name: channel
+        tests:
+          - accepted_values:
+              arguments: {values: ["store", "web", "app"]}
+      - name: status
+        tests:
+          - accepted_values:
+              arguments: {values: ["completed", "returned", "cancelled"]}
+  - name: stg_order_items
+    columns:
+      - name: order_item_id
+        tests: [unique, not_null]
+  - name: stg_customers
+    columns:
+      - name: customer_id
+        tests: [unique, not_null]
+  - name: stg_products
+    columns:
+      - name: product_id
+        tests: [unique, not_null]
+  - name: stg_stores
+    columns:
+      - name: store_id
+        tests: [unique, not_null]

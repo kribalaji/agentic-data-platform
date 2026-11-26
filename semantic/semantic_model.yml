@@ -1,0 +1,50 @@
+# Governed semantic layer for Larkspur Retail.
+# The analytics agent may only answer metric questions with these definitions.
+# SQL is compiled from this file by deterministic code, not written by the LLM.
+
+base_table: marts.fct_order_items
+base_alias: f
+
+joins:
+  products:  {table: marts.dim_products,  alias: p, condition: "p.product_id = f.product_id"}
+  customers: {table: marts.dim_customers, alias: c, condition: "c.customer_id = f.customer_id"}
+  stores:    {table: marts.dim_stores,    alias: s, condition: "s.store_id = f.store_id"}
+
+metrics:
+  revenue:
+    description: Net sales after discount, completed orders only.
+    sql: "sum(case when f.status = 'completed' then f.net_amount else 0 end)"
+  gross_margin:
+    description: Revenue minus product cost, completed orders only.
+    sql: "sum(case when f.status = 'completed' then f.margin_amount else 0 end)"
+  order_count:
+    description: Distinct orders of any status.
+    sql: "count(distinct f.order_id)"
+  units_sold:
+    description: Units on completed orders.
+    sql: "sum(case when f.status = 'completed' then f.quantity else 0 end)"
+  active_customers:
+    description: Distinct customers with at least one completed order.
+    sql: "count(distinct case when f.status = 'completed' then f.customer_id end)"
+  return_rate:
+    description: Share of distinct orders that were returned.
+    sql: "count(distinct case when f.status = 'returned' then f.order_id end) * 1.0 / nullif(count(distinct f.order_id), 0)"
+  average_order_value:
+    description: Revenue divided by completed order count.
+    sql: "sum(case when f.status = 'completed' then f.net_amount else 0 end) / nullif(count(distinct case when f.status = 'completed' then f.order_id end), 0)"
+
+dimensions:
+  category:     {sql: p.category,     join: products,  description: Product category}
+  product_name: {sql: p.product_name, join: products,  description: Product name}
+  loyalty_tier: {sql: c.loyalty_tier, join: customers, description: "Customer loyalty tier: bronze, silver, gold"}
+  home_city:    {sql: c.home_city,    join: customers, description: Customer home city}
+  region:       {sql: s.region,       join: stores,    description: "Store region; null for web and app orders"}
+  store_city:   {sql: s.city,         join: stores,    description: "Store city; null for web and app orders"}
+  channel:      {sql: f.channel,                       description: "Sales channel: store, web, app"}
+  status:       {sql: f.status,                        description: "Order status: completed, returned, cancelled"}
+
+time_dimension:
+  column: f.order_date
+  grains: [day, week, month, quarter, year]
+  min_date: "2024-01-01"
+  max_date: "2025-12-31"

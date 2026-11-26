@@ -1,0 +1,85 @@
+# Golden questions for execution-accuracy evals.
+# reference_sql is hand-written against the marts, independently of the semantic
+# compiler, so a compiler bug and a model mistake are both caught.
+# replay_plan is a recorded model output used by the offline (CI) eval mode.
+
+- id: q01_total_revenue_2025
+  question: What was total revenue in 2025?
+  reference_sql: >
+    select sum(net_amount) from marts.fct_order_items
+    where status = 'completed' and order_date between date '2025-01-01' and date '2025-12-31'
+  replay_plan: {metrics: [revenue], start_date: "2025-01-01", end_date: "2025-12-31"}
+
+- id: q02_revenue_by_category
+  question: Revenue by product category for all time
+  reference_sql: >
+    select p.category, sum(f.net_amount) from marts.fct_order_items f
+    join marts.dim_products p using (product_id)
+    where f.status = 'completed' group by 1
+  replay_plan: {metrics: [revenue], dimensions: [category]}
+
+- id: q03_monthly_orders_2024
+  question: How many orders did we get each month in 2024?
+  reference_sql: >
+    select cast(date_trunc('month', order_date) as date), count(distinct order_id)
+    from marts.fct_order_items where order_date between date '2024-01-01' and date '2024-12-31' group by 1
+  replay_plan: {metrics: [order_count], grain: month, start_date: "2024-01-01", end_date: "2024-12-31"}
+
+- id: q04_margin_by_region_store_only
+  question: Gross margin by store region for in-store sales
+  reference_sql: >
+    select s.region, sum(f.margin_amount) from marts.fct_order_items f
+    join marts.dim_stores s using (store_id)
+    where f.status = 'completed' and f.channel = 'store' group by 1
+  replay_plan: {metrics: [gross_margin], dimensions: [region], filters: [{dimension: channel, values: [store]}]}
+
+- id: q05_return_rate_by_channel
+  question: What is the return rate for each sales channel?
+  reference_sql: >
+    select channel,
+           count(distinct case when status = 'returned' then order_id end) * 1.0 / count(distinct order_id)
+    from marts.fct_order_items group by 1
+  replay_plan: {metrics: [return_rate], dimensions: [channel]}
+
+- id: q06_gold_customers_active_2025
+  question: How many gold-tier customers bought something in 2025?
+  reference_sql: >
+    select count(distinct f.customer_id) from marts.fct_order_items f
+    join marts.dim_customers c using (customer_id)
+    where f.status = 'completed' and c.loyalty_tier = 'gold'
+      and f.order_date between date '2025-01-01' and date '2025-12-31'
+  replay_plan: {metrics: [active_customers], start_date: "2025-01-01", end_date: "2025-12-31",
+                filters: [{dimension: loyalty_tier, values: [gold]}]}
+
+- id: q07_aov_by_tier
+  question: Average order value by loyalty tier
+  reference_sql: >
+    select c.loyalty_tier, sum(f.net_amount) / count(distinct f.order_id)
+    from marts.fct_order_items f join marts.dim_customers c using (customer_id)
+    where f.status = 'completed' group by 1
+  replay_plan: {metrics: [average_order_value], dimensions: [loyalty_tier]}
+
+- id: q08_units_by_quarter_electronics
+  question: Units sold per quarter for Electronics
+  reference_sql: >
+    select cast(date_trunc('quarter', f.order_date) as date), sum(f.quantity)
+    from marts.fct_order_items f join marts.dim_products p using (product_id)
+    where f.status = 'completed' and p.category = 'Electronics' group by 1
+  replay_plan: {metrics: [units_sold], grain: quarter, filters: [{dimension: category, values: [Electronics]}]}
+
+- id: q09_revenue_excluding_web
+  question: Revenue by channel excluding web in Q4 2025
+  reference_sql: >
+    select channel, sum(net_amount) from marts.fct_order_items
+    where status = 'completed' and channel <> 'web'
+      and order_date between date '2025-10-01' and date '2025-12-31' group by 1
+  replay_plan: {metrics: [revenue], dimensions: [channel], start_date: "2025-10-01", end_date: "2025-12-31",
+                filters: [{dimension: channel, op: "!=", values: [web]}]}
+
+- id: q10_top_cities_by_customers
+  question: Which 5 customer home cities have the most active customers?
+  reference_sql: >
+    select c.home_city, count(distinct f.customer_id) n from marts.fct_order_items f
+    join marts.dim_customers c using (customer_id)
+    where f.status = 'completed' group by 1 order by n desc limit 5
+  replay_plan: {metrics: [active_customers], dimensions: [home_city], limit: 5}
